@@ -1,0 +1,47 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: CompositeResourceDefinition
+metadata:
+  name: platformdatabases.platform.rabieh-fashwall.me
+spec:
+  group: platform.rabieh-fashwall.me
+  names:
+    kind: PlatformDatabase
+    plural: platformdatabases
+  claimNames:
+    kind: DatabaseClaim
+    plural: databaseclaims
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                parameters:
+                  type: object
+                  properties:
+                    engine:
+                      type: string
+                      enum: [postgres, mysql]
+                      default: postgres
+                    size:
+                      type: string
+                      enum: [small, medium, large]
+                      default: small
+                    username:
+                      type: string
+                      default: platformadmin
+                    password:
+                      type: string
+                      default: demo-password
+                  required: [engine, size]
+              required: [parameters]
+            status:
+              type: object
+              properties:
+                connectionSecretName:
+                  type: string

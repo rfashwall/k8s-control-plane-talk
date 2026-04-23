@@ -1,0 +1,14 @@
+# This is what a developer applies — no cloud account required
+apiVersion: platform.rabieh-fashwall.me/v1alpha1
+kind: DatabaseClaim
+metadata:
+  name: my-app-db
+  namespace: team-alpha
+spec:
+  parameters:
+    engine: postgres
+    size: small
+    username: platformadmin
+    password: demo-password
+  writeConnectionSecretToRef:
+    name: my-app-db-xr-conn

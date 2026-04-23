@@ -1,0 +1,14 @@
+# DEMO STEP 2 — same claim with custom credentials injected
+apiVersion: platform.rabieh-fashwall.me/v1alpha1
+kind: DatabaseClaim
+metadata:
+  name: my-app-db
+  namespace: team-alpha
+spec:
+  parameters:
+    engine: postgres
+    size: small
+    username: myuser
+    password: mysecretpass
+  writeConnectionSecretToRef:
+    name: my-app-db-xr-conn

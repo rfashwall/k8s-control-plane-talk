@@ -1,0 +1,177 @@
+# DEMO STEP 1 — Composition with hardcoded credentials
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: platformdatabase-k8s
+spec:
+  compositeTypeRef:
+    apiVersion: platform.rabieh-fashwall.me/v1alpha1
+    kind: PlatformDatabase
+  mode: Pipeline
+  pipeline:
+    - step: patch-and-transform
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: postgres-deployment
+            base:
+              apiVersion: kubernetes.crossplane.io/v1alpha2
+              kind: Object
+              spec:
+                forProvider:
+                  manifest:
+                    apiVersion: apps/v1
+                    kind: Deployment
+                    metadata:
+                      name: placeholder
+                      namespace: team-alpha
+                    spec:
+                      replicas: 1
+                      selector:
+                        matchLabels:
+                          app: placeholder
+                      template:
+                        metadata:
+                          labels:
+                            app: placeholder
+                        spec:
+                          containers:
+                            - name: postgres
+                              image: postgres:15
+                              env:
+                                - name: POSTGRES_DB
+                                  value: appdb
+                                - name: POSTGRES_USER
+                                  value: platformadmin
+                                - name: POSTGRES_PASSWORD
+                                  value: demo-password
+                              ports:
+                                - containerPort: 5432
+                              resources:
+                                requests:
+                                  memory: 128Mi
+                                  cpu: 100m
+                providerConfigRef:
+                  name: in-cluster
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.claimRef.namespace
+                toFieldPath: spec.forProvider.manifest.metadata.namespace
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.metadata.name
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-postgres"
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.spec.selector.matchLabels.app
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-postgres"
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.spec.template.metadata.labels.app
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-postgres"
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.parameters.size
+                toFieldPath: spec.forProvider.manifest.spec.template.spec.containers[0].resources.requests.memory
+                transforms:
+                  - type: map
+                    map:
+                      small: 128Mi
+                      medium: 256Mi
+                      large: 512Mi
+
+          - name: postgres-secret
+            base:
+              apiVersion: kubernetes.crossplane.io/v1alpha2
+              kind: Object
+              spec:
+                forProvider:
+                  manifest:
+                    apiVersion: v1
+                    kind: Secret
+                    metadata:
+                      name: placeholder
+                      namespace: team-alpha
+                    stringData:
+                      host: placeholder
+                      port: "5432"
+                      database: appdb
+                      username: platformadmin
+                      password: demo-password
+                providerConfigRef:
+                  name: in-cluster
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.claimRef.namespace
+                toFieldPath: spec.forProvider.manifest.metadata.namespace
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.claimRef.name
+                toFieldPath: spec.forProvider.manifest.metadata.name
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-db-conn"
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.stringData.host
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-postgres.team-alpha.svc.cluster.local"
+
+          - name: postgres-service
+            base:
+              apiVersion: kubernetes.crossplane.io/v1alpha2
+              kind: Object
+              spec:
+                forProvider:
+                  manifest:
+                    apiVersion: v1
+                    kind: Service
+                    metadata:
+                      name: placeholder
+                      namespace: team-alpha
+                    spec:
+                      selector:
+                        app: placeholder
+                      ports:
+                        - port: 5432
+                          targetPort: 5432
+                providerConfigRef:
+                  name: in-cluster
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.claimRef.namespace
+                toFieldPath: spec.forProvider.manifest.metadata.namespace
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.metadata.name
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-postgres"
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: spec.forProvider.manifest.spec.selector.app
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: "%s-postgres"

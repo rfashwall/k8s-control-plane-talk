@@ -1,0 +1,160 @@
+# =============================================================================
+# Demo 2 — Cluster API: Workload Cluster Definition
+# =============================================================================
+# This single file declares a complete Kubernetes cluster using CAPI.
+# Apply it to the management cluster and CAPI will provision everything.
+#
+# Resources defined here:
+#   1. Cluster              — top-level cluster object (the "intent")
+#   2. DockerCluster        — infrastructure backend (Docker containers as nodes)
+#   3. KubeadmControlPlane  — control plane config (1 replica)
+#   4. DockerMachineTemplate (x2) — machine specs for control-plane and workers
+#   5. MachineDeployment    — worker node group (2 replicas)
+#   6. KubeadmConfigTemplate — bootstrap config for worker nodes
+#
+# Apply:  kubectl apply -f workload-cluster.yaml
+# Watch:  kubectl get cluster demo-cluster -w
+# Delete: kubectl delete cluster demo-cluster
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 1. Cluster — the top-level declarative intent
+#    CAPI watches this and drives all other resources to match.
+# -----------------------------------------------------------------------------
+apiVersion: cluster.x-k8s.io/v1beta1
+kind: Cluster
+metadata:
+  name: demo-cluster
+  namespace: default
+  labels:
+    demo: capi
+spec:
+  # Pod CIDR — must not overlap with the management cluster
+  clusterNetwork:
+    pods:
+      cidrBlocks: ["192.168.0.0/16"]
+  # Points to the infrastructure provider (Docker)
+  infrastructureRef:
+    apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
+    kind: DockerCluster
+    name: demo-cluster
+  # Points to the control plane manager (kubeadm-based)
+  controlPlaneRef:
+    apiVersion: controlplane.cluster.x-k8s.io/v1beta1
+    kind: KubeadmControlPlane
+    name: demo-cluster-control-plane
+
+---
+# -----------------------------------------------------------------------------
+# 2. DockerCluster — infrastructure backend
+#    CAPD (Cluster API Provider Docker) uses Docker containers as "nodes".
+#    No cloud account needed — perfect for local demos.
+# -----------------------------------------------------------------------------
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
+kind: DockerCluster
+metadata:
+  name: demo-cluster
+  namespace: default
+
+---
+# -----------------------------------------------------------------------------
+# 3. KubeadmControlPlane — control plane configuration
+#    Manages the lifecycle of control-plane nodes using kubeadm.
+#    Single replica keeps resource usage low for the demo.
+# -----------------------------------------------------------------------------
+apiVersion: controlplane.cluster.x-k8s.io/v1beta1
+kind: KubeadmControlPlane
+metadata:
+  name: demo-cluster-control-plane
+  namespace: default
+spec:
+  replicas: 1
+  version: v1.35.0
+  machineTemplate:
+    infrastructureRef:
+      apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
+      kind: DockerMachineTemplate
+      name: demo-cluster-control-plane
+  kubeadmConfigSpec:
+    clusterConfiguration: {}
+    initConfiguration:
+      nodeRegistration:
+        criSocket: unix:///var/run/containerd/containerd.sock
+    joinConfiguration:
+      nodeRegistration:
+        criSocket: unix:///var/run/containerd/containerd.sock
+
+---
+# -----------------------------------------------------------------------------
+# 4a. DockerMachineTemplate — control-plane node spec
+#     Defines the Docker container image/config used for control-plane nodes.
+# -----------------------------------------------------------------------------
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
+kind: DockerMachineTemplate
+metadata:
+  name: demo-cluster-control-plane
+  namespace: default
+spec:
+  template:
+    spec: {}
+
+---
+# -----------------------------------------------------------------------------
+# 5. MachineDeployment — worker node group
+#    Declarative, scalable worker pool. Change `replicas` to scale out/in.
+#    Try: kubectl scale machinedeployment demo-cluster-workers --replicas=3
+# -----------------------------------------------------------------------------
+apiVersion: cluster.x-k8s.io/v1beta1
+kind: MachineDeployment
+metadata:
+  name: demo-cluster-workers
+  namespace: default
+spec:
+  clusterName: demo-cluster
+  replicas: 2
+  selector:
+    matchLabels:
+      cluster.x-k8s.io/cluster-name: demo-cluster
+  template:
+    spec:
+      clusterName: demo-cluster
+      version: v1.35.0
+      bootstrap:
+        configRef:
+          apiVersion: bootstrap.cluster.x-k8s.io/v1beta1
+          kind: KubeadmConfigTemplate
+          name: demo-cluster-workers
+      infrastructureRef:
+        apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
+        kind: DockerMachineTemplate
+        name: demo-cluster-workers
+
+---
+# -----------------------------------------------------------------------------
+# 4b. DockerMachineTemplate — worker node spec
+# -----------------------------------------------------------------------------
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta1
+kind: DockerMachineTemplate
+metadata:
+  name: demo-cluster-workers
+  namespace: default
+spec:
+  template:
+    spec: {}
+
+---
+# -----------------------------------------------------------------------------
+# 6. KubeadmConfigTemplate — worker bootstrap config
+#    Tells kubeadm how to join worker nodes to the cluster.
+# -----------------------------------------------------------------------------
+apiVersion: bootstrap.cluster.x-k8s.io/v1beta1
+kind: KubeadmConfigTemplate
+metadata:
+  name: demo-cluster-workers
+  namespace: default
+spec:
+  template:
+    spec:
+      joinConfiguration:
+        nodeRegistration:
+          criSocket: unix:///var/run/containerd/containerd.sock

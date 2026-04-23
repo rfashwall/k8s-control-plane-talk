@@ -1,0 +1,12 @@
+# DEMO STEP 1 — basic claim, no custom credentials
+apiVersion: platform.rabieh-fashwall.me/v1alpha1
+kind: DatabaseClaim
+metadata:
+  name: my-app-db
+  namespace: team-alpha
+spec:
+  parameters:
+    engine: postgres
+    size: small
+  writeConnectionSecretToRef:
+    name: my-app-db-xr-conn
